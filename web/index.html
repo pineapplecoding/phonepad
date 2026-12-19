@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PhonePad demo</title>
+<style>
+  body{margin:0;min-height:100vh;background:#0c0718;color:#eee;font:16px/1.45 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:18px;padding:28px 16px;box-sizing:border-box}
+  h1{margin:0;font-size:28px;letter-spacing:.04em}
+  p{margin:0;max-width:640px;text-align:center;color:#bdb4d6}
+  .players{display:flex;gap:28px;flex-wrap:wrap;justify-content:center}
+  .player{display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px;border-radius:12px;background:#160e2b}
+  .player.p1{--c:#ff2e88}.player.p2{--c:#22e4ff}
+  .player h2{margin:0;color:var(--c);font-size:18px;letter-spacing:.1em}
+  .player svg{width:150px;height:auto;border-radius:6px;box-shadow:0 0 0 3px var(--c)}
+  button{font:inherit;font-weight:600;padding:8px 18px;border-radius:999px;border:0;background:var(--c);color:#0c0718;cursor:pointer}
+  .keys{display:flex;flex-wrap:wrap;gap:5px;max-width:260px;justify-content:center}
+  .keys span{padding:3px 8px;border-radius:6px;background:#241a3d;color:#8a80a8;font-size:13px;font-weight:600}
+  .keys span.on{background:var(--c);color:#0c0718}
+  canvas{background:#120a22;border-radius:12px;max-width:100%}
+  .status{font-size:14px;color:#8a80a8;min-height:1.4em}
+</style>
+</head>
+<body>
+<h1>PhonePad demo</h1>
+<p>Open the PhonePad app on an iPhone, point the iPhone's Camera at a code below and tap the link, then press Pair under that code. Works in Chrome or Edge on a computer with Bluetooth.</p>
+<div class="players">
+  <div class="player p1"><h2>PLAYER 1</h2><div class="code"></div><button data-p="1">Pair</button><div class="keys"></div><div class="status"></div></div>
+  <div class="player p2"><h2>PLAYER 2</h2><div class="code"></div><button data-p="2">Pair</button><div class="keys"></div><div class="status"></div></div>
+</div>
+<canvas width="640" height="300"></canvas>
+<script src="qr.js"></script>
+<script src="phonepad.js"></script>
+<script>
+  const box = p => document.querySelector('.player.p' + p);
+  for (const p of [1, 2]) {
+    box(p).querySelector('.code').innerHTML = PhonePad.qrSvg(p, 150);
+    box(p).querySelector('.keys').innerHTML = PhonePad.BUTTONS.map(n => `<span data-n="${n}">${n}</span>`).join('');
+    box(p).querySelector('button').onclick = () => {
+      const s = box(p).querySelector('.status');
+      if (!PhonePad.supported()) { s.textContent = 'No Web Bluetooth here: use Chrome or Edge.'; return }
+      s.textContent = 'Pick the phone in the box the browser opens…';
+      PhonePad.pair(p).then(r => s.textContent = r.on ? 'Connected: ' + r.name : 'Could not connect, try again')
+        .catch(e => s.textContent = /cancel/i.test(e.message) ? '' : 'Not found: scan the code first, with PhonePad open.');
+    };
+  }
+  PhonePad.onButton((p, n, down) => box(p).querySelector(`[data-n="${n}"]`).classList.toggle('on', down));
+
+  // two dots, one per player, moved by the stick
+  const cv = document.querySelector('canvas'), g = cv.getContext('2d');
+  const dot = { 1: { x: 200, y: 150, c: '#ff2e88' }, 2: { x: 440, y: 150, c: '#22e4ff' } };
+  (function frame() {
+    g.clearRect(0, 0, cv.width, cv.height);
+    for (const p of [1, 2]) {
+      const s = PhonePad.state(p), d = dot[p], v = s.x || s.a ? 6 : 3;
+      d.x = Math.max(16, Math.min(cv.width - 16, d.x + ((s.right ? v : 0) - (s.left ? v : 0))));
+      d.y = Math.max(16, Math.min(cv.height - 16, d.y + ((s.down ? v : 0) - (s.up ? v : 0))));
+      g.beginPath(); g.arc(d.x, d.y, s.c || s.z ? 22 : 14, 0, 7); g.fillStyle = d.c; g.fill();
+    }
+    requestAnimationFrame(frame);
+  })();
+</script>
+</body>
+</html>
